@@ -123,6 +123,11 @@
   .mochi-name b { font-family: 'Shippori Mincho', serif; font-size: 22px; font-weight: 800; }
   .mochi-name span { font-size: 12px; color: var(--text-dim); text-align: right; }
   .needs { position: absolute; left: 10px; right: 10px; bottom: 10px; z-index: 3; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; background: rgba(20,18,15,.62); border: 2px solid rgba(58,50,42,.8); border-radius: 18px; padding: 6px 4px 5px; backdrop-filter: blur(3px); background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='12' viewBox='0 0 24 12'%3E%3Cg fill='none' stroke='%23D4A853' stroke-opacity='.10' stroke-width='1'%3E%3Cpath d='M0 12a12 12 0 0 1 24 0M4 12a8 8 0 0 1 16 0M8 12a4 4 0 0 1 8 0M-12 6a12 12 0 0 1 24 0M12 6a12 12 0 0 1 24 0'/%3E%3C/g%3E%3C/svg%3E"); }
+  .treat .tb { width: 58px; height: 58px; border-radius: 50%; border: 2px dashed #5A4A3E; display: flex; align-items: center; justify-content: center; font-size: 24px; position: relative; }
+  .treat .tb b { position: absolute; right: -2px; top: -2px; background: #5A4A3E; color: #F3EDE2; font-size: 11px; min-width: 20px; height: 20px; border-radius: 10px; display: flex; align-items: center; justify-content: center; }
+  .treat.has .tb { border: 2px solid var(--gold); animation: pulseTreat 1.8s ease-in-out infinite; }
+  .treat.has .tb b { background: var(--gold); color: #1A1411; }
+  @keyframes pulseTreat { 0%,100% { transform: scale(1); } 50% { transform: scale(1.08); } }
   .ring { display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 12.5px; font-weight: 700; background: none; border: none; padding: 0; cursor: pointer; color: var(--text); }
   .nd { display: inline-flex; align-items: center; justify-content: center; width: 17px; height: 17px; border-radius: 4px; font-family: 'Shippori Mincho', serif; font-size: 11px; font-weight: 800; color: #1A1411; margin-right: 5px; vertical-align: 1px; }
   .ring svg circle.v { transition: stroke-dasharray .6s cubic-bezier(.2,.8,.2,1); }
@@ -905,7 +910,7 @@ async function loadChecks() {
 async function ensureGoal(last) {
   const mk = monthKey();
   if (last && last.month === mk) { GOAL = last; return; }
-  const row = { household_id: HH.id, month: mk, target: last ? last.target : 300, reward: null };
+  const row = { household_id: HH.id, month: mk, target: Math.max(300, Math.round(expectedMonth() * 0.5 / 50) * 50), reward: last ? last.reward : 'Gewinner bestimmt das Wochenendprogramm' };
   const { data } = await sb.from('hh_goals').upsert(row, { onConflict: 'household_id,month', ignoreDuplicates: true }).select();
   GOAL = (data && data[0]) || row;
   if (!data || !data.length) { const r = await sb.from('hh_goals').select('*').eq('household_id', HH.id).eq('month', mk).maybeSingle(); if (r.data) GOAL = r.data; }
@@ -1022,32 +1027,34 @@ function bestStreak() {
   }
   return best;
 }
-// Bedürfnisse: Anteil erledigter Aufgaben, gemessen daran, wie weit Tag, Woche und Monat schon sind.
-// Bedarfs-Quests geben einen Bonus, offene Folge-Quests (länger als 3 Stunden) ziehen etwas ab.
-// Bedürfnisse: Jede Aufgabe zählt gleich viel.
-// Erledigt im laufenden Zeitraum (Tag, Woche, Monat) = voll. Sonst zählt sie noch so viel, wie vom Zeitraum übrig ist,
-// wenn sie im letzten Zeitraum erledigt wurde (frisch geputzt wirkt nach). Zeiträume vor dem Start der App gelten als erledigt.
-// Nach-Bedarf-Aufgaben geben in den 24 Stunden danach +10.
+// Bedürfnisse (Tamagotchi ohne Strafe): Mochi ist jeden Tag mindestens zufrieden (50 %) und wird nur glücklicher.
+// 35 Punkte kommen von den heutigen Tagesquests, 15 von Woche und Monat (frisch Erledigtes wirkt im nächsten Zeitraum nach).
+// Nach-Bedarf-Aufgaben geben in den 24 Stunden danach +10, ein Leckerli in den 3 Stunden danach +10 auf alles.
 function needs() {
   const now = new Date(), h = now.getHours() + now.getMinutes() / 60;
   const dayPart = Math.max(0, Math.min(1, (h - 6) / 15));
   const weekPart = (weekday(now) - 1 + dayPart) / 7;
   const dim = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
   const monthPart = (now.getDate() - 1 + dayPart) / dim;
-  const prevDate = f => { const d = new Date(now); if (f === 'daily') d.setDate(d.getDate() - 1); else if (f === 'weekly') d.setDate(d.getDate() - 7); else d.setMonth(d.getMonth() - 1, Math.min(now.getDate(), 28)); return d; };
-  const part = { daily: dayPart, weekly: weekPart, monthly: monthPart };
+  const prevDate = f => { const d = new Date(now); if (f === 'weekly') d.setDate(d.getDate() - 7); else d.setMonth(d.getMonth() - 1, Math.min(now.getDate(), 28)); return d; };
+  const part = { weekly: weekPart, monthly: monthPart };
+  const treat = CHECKS.filter(c => c.task_id === 'leckerli' && now - new Date(c.checked_at) < 3 * 3600e3).length * 10;
   const res = {};
   ['satt', 'froh', 'sauber'].forEach(n => {
-    const ts = TASKS.filter(t => t.need === n && part[t.freq] !== undefined);
-    let sum = 0;
-    ts.forEach(t => {
-      if (checkFor(t, now)) { sum += 1; return; }
+    const daily = TASKS.filter(t => t.need === n && t.freq === 'daily');
+    const per = TASKS.filter(t => t.need === n && part[t.freq] !== undefined);
+    let ps = 0;
+    per.forEach(t => {
+      if (checkFor(t, now)) { ps += 1; return; }
       const pd = prevDate(t.freq), before = HH && dayKey(pd) < HH.start;
-      if (before || checkFor(t, pd)) sum += 1 - part[t.freq];
+      if (before || checkFor(t, pd)) ps += 1 - part[t.freq];
     });
-    let v = ts.length ? 100 * sum / ts.length : 100;
+    const perShare = per.length ? ps / per.length : 1;
+    const dayShare = daily.length ? daily.filter(t => checkFor(t, now)).length / daily.length : perShare;
+    let v = 50 + 35 * dayShare + 15 * perShare;
     v += TASKS.filter(t => t.need === n && t.freq === 'asneeded').reduce((a, t) => a + checksOf(t.id).filter(c => now - new Date(c.checked_at) < 24 * 3600e3).length, 0) * 10;
-    res[n] = Math.max(0, Math.min(100, Math.round(v)));
+    v += treat;
+    res[n] = Math.max(50, Math.min(100, Math.round(v)));
   });
   return res;
 }
@@ -1278,28 +1285,27 @@ function mochiSVG(mood, lvl, act = 'eat', F = {}) {
 }
 let MOOD_OVERRIDE = null, moodTimer = null;
 // rote Ringe (unter 40 %) zeigen sich an Mochi: Magengrummeln, Dreck, Traurigkeit, auch alle zugleich
-const needFlags = nd => ({ hungry: nd.satt < 40, dirty: nd.sauber < 40, sad: nd.froh < 40 });
+const needFlags = () => ({ hungry: false, dirty: false, sad: false });   // Mochi wird nie mehr traurig oder dreckig
 // Laune folgt den Bedürfnissen: niedrigstes unter 35 % bestimmt den Kummer, alle über 70 % macht ihn fröhlich
 function currentMood(nd) {
   if (MOOD_OVERRIDE) return MOOD_OVERRIDE;
   if (isNight()) return 'sleep';
-  const low = Object.entries(nd).sort((a, b) => a[1] - b[1])[0];
-  if (low[1] < 40) return 'low';
-  if (low[1] >= 70) return 'happy';
+  const low = Math.min(...Object.values(nd));
+  if (low >= 75) return 'happy';
   return 'normal';
 }
 let ACT = 'eat', actTimer = null;
 function nextAct() {
   const mood = currentMood(needs());
-  const pool = mood === 'happy' ? ['wave', 'wave', 'ball', 'ball', 'eat', 'sit'] : ['eat', 'eat', 'eat', 'sit', 'sit', 'ball'];
+  const pool = mood === 'happy' ? ['wave', 'wave', 'ball', 'ball', 'eat', 'sit'] : ['eat', 'eat', 'ball', 'wave', 'sit'];
   if (hasUnlock('tee', mochiLevel().lvl)) pool.push('tea', 'tea');
   let a; do { a = pool[Math.floor(Math.random() * pool.length)]; } while (a === ACT && pool.length > 1);
   ACT = a; renderAll();
-  clearTimeout(actTimer); actTimer = setTimeout(nextAct, 20000 + Math.random() * 15000);
+  clearTimeout(actTimer); actTimer = setTimeout(nextAct, 7000 + Math.random() * 7000);
 }
 function renderMochi(nd, ml) {
   const mood = currentMood(nd);
-  if (!actTimer) actTimer = setTimeout(nextAct, 20000 + Math.random() * 15000);
+  if (!actTimer) actTimer = setTimeout(nextAct, 7000 + Math.random() * 7000);
   const act = mood !== 'happy' && ACT === 'wave' ? 'sit' : ACT;
   const el = $('mochi');
   const F = needFlags(nd);
@@ -1351,11 +1357,14 @@ function placeBubble() {
   A.style.left = (ax - 6) + 'px'; A.style.top = (by + 4) + 'px';
   B.style.left = (ax + 8) + 'px'; B.style.top = (by + 18) + 'px';
 }
-const TAP_LINES = ['Hihi, das kitzelt!', 'Hast du Bambus dabei?', 'Ich hab euch lieb.', 'Mochi ist bereit!', '*knabbert zufrieden*', 'Noch eine Quest? Für mich?'];
+let TAPS = 0;
+const TAP_LINES = ['Nochmal! Nochmal!', 'Ich bin so stolz auf euch.', '*kuschelt sich an*', 'Hihi, das kitzelt!', 'Hast du Bambus dabei?', 'Ich hab euch lieb.', 'Mochi ist bereit!', '*knabbert zufrieden*', 'Noch eine Quest? Für mich?'];
 function tapMochi() {
   if (isNight()) { setBubble('Pssst … Mochi schläft. Zzz …'); return; }
-  jump(); MOOD_OVERRIDE = 'happy'; renderAll();
-  setBubble(TAP_LINES[Math.floor(Math.random() * TAP_LINES.length)]);
+  TAPS = (TAPS || 0) + 1;
+  ACT = ['wave', 'ball', 'eat', 'wave'][TAPS % 4];
+  celebrate(null); renderAll();
+  setBubble(TAPS % 5 === 0 && treatsLeft() > 0 ? 'Hast du ein Leckerli für mich? Tipp auf den Dango!' : TAP_LINES[Math.floor(Math.random() * TAP_LINES.length)]);
   clearTimeout(moodTimer); moodTimer = setTimeout(() => { MOOD_OVERRIDE = null; renderAll(); }, 2500);
 }
 // Mochi denkt nur ab und zu: Blase ein paar Sekunden zeigen, dann eine Weile Ruhe
@@ -1390,6 +1399,23 @@ function celebrate(need) {
   }
 }
 
+// ── Leckerli ─────────────────────────────────────────────────────────────────
+const isExtra = t => t && t.section === 'Extras';
+const treatsEarned = () => CHECKS.filter(c => c.task_id === 'bonus-truhe' || isExtra(taskById(c.task_id))).length;
+const treatsLeft = () => Math.max(0, treatsEarned() - CHECKS.filter(c => c.task_id === 'leckerli').length);
+const FEED_LINES = ['Mmmh, Dango! Danke!', 'Das war lecker! *schmatz*', 'Ihr seid die Besten!', 'Noch eins? Nein? Okay. Danke!', 'Mein Lieblingsleckerli!'];
+async function feedMochi() {
+  if (!treatsLeft()) { setBubble('Leckerli gibt es für Sonderaufgaben und die Tagestruhe.'); return; }
+  if (isNight()) { setBubble('Pssst … Mochi schläft. Morgen gern!'); return; }
+  const row = { household_id: HH.id, task_id: 'leckerli', period: 'L' + Date.now(), done_by: [ME.user_id], points: 1 };
+  const temp = { ...row, id: 'tmp' + Date.now(), checked_by: ME.user_id, checked_at: new Date().toISOString() };
+  CHECKS.push(temp); ACT = 'eat'; celebrate(null); vibrate(); renderAll();
+  setBubble(FEED_LINES[Math.floor(Math.random() * FEED_LINES.length)], 4500);
+  const { data, error } = await sb.from('hh_checks').insert(row).select().single();
+  if (error) { CHECKS = CHECKS.filter(c => c !== temp); toast('Füttern hat nicht geklappt. Bist du online?'); } else CHECKS = CHECKS.map(c => c === temp ? data : c);
+  renderAll();
+}
+
 // ── Anzeigen ─────────────────────────────────────────────────────────────────
 function greeting() {
   const h = new Date().getHours();
@@ -1415,7 +1441,8 @@ function renderAll() {
   if (!bubbleTimer) $('bubble').innerHTML = bubbleText(nd, quests);
   requestAnimationFrame(placeBubble);
   $('needs').innerHTML = ['satt', 'froh', 'sauber'].map(n => { const low = nd[n] < 40, col = low ? '#E86A4E' : NEED_COLOR[n], L = 2 * Math.PI * 22;
-    return `<button class="ring${low ? ' low' : ''}" onclick="event.stopPropagation();openNeed('${n}')" aria-label="${NEED_LABEL[n]} ${nd[n]} Prozent"><svg width="58" height="58" viewBox="0 0 54 54" aria-hidden="true"><circle cx="27" cy="27" r="22" fill="none" stroke="#2A251F" stroke-width="5.5"/><circle class="v" cx="27" cy="27" r="22" fill="none" stroke="${col}" stroke-width="5.5" stroke-linecap="round" stroke-dasharray="${(L * Math.max(0.02, nd[n] / 100)).toFixed(1)} ${L.toFixed(1)}" transform="rotate(-90 27 27)"/><g transform="translate(15 15)" fill="none" stroke="${col}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${NEED_ICON[n]}</g></svg><span><span class="kj" style="color:${NEED_COLOR[n]}">${NEED_KANJI[n]}</span>${NEED_LABEL[n]} <b style="font-weight:900">${nd[n]} %</b></span></button>`; }).join('');
+    return `<button class="ring${low ? ' low' : ''}" onclick="event.stopPropagation();openNeed('${n}')" aria-label="${NEED_LABEL[n]} ${nd[n]} Prozent"><svg width="58" height="58" viewBox="0 0 54 54" aria-hidden="true"><circle cx="27" cy="27" r="22" fill="none" stroke="#2A251F" stroke-width="5.5"/><circle class="v" cx="27" cy="27" r="22" fill="none" stroke="${col}" stroke-width="5.5" stroke-linecap="round" stroke-dasharray="${(L * Math.max(0.02, nd[n] / 100)).toFixed(1)} ${L.toFixed(1)}" transform="rotate(-90 27 27)"/><g transform="translate(15 15)" fill="none" stroke="${col}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${NEED_ICON[n]}</g></svg><span><span class="kj" style="color:${NEED_COLOR[n]}">${NEED_KANJI[n]}</span>${NEED_LABEL[n]} <b style="font-weight:900">${nd[n]} %</b></span></button>`; }).join('')
+    + `<button class="ring treat${treatsLeft() ? ' has' : ''}" onclick="event.stopPropagation();feedMochi()" aria-label="Leckerli füttern, ${treatsLeft()} übrig"><span class="tb">🍡<b>${treatsLeft()}</b></span><span>Leckerli</span></button>`;
   renderDuel();
   const openN = quests.filter(q => !q.c).length; $('questBadge').textContent = openN || '';
   renderView(quests);
@@ -1473,7 +1500,8 @@ function renderView(quests) {
     const open = quests.filter(q => !q.c).sort((a, b) => ((b.kind === 'followup') - (a.kind === 'followup')) || a.t.sort - b.t.sort);
     const done = quests.filter(q => q.c).sort((a, b) => new Date(b.c.checked_at) - new Date(a.c.checked_at));
     const ch = chestState(quests);
-    const bedarf = TASKS.filter(t => t.freq === 'asneeded');
+    const bedarf = TASKS.filter(t => t.freq === 'asneeded' && !isExtra(t));
+    const extras = TASKS.filter(t => isExtra(t) && !checksOf(t.id).length);
     m.innerHTML = `
       <div class="sec-head"><h2><span class="hk">今日</span>Tagesquests</h2><div class="meta">${ch.done} / ${ch.total}
         <button class="chest${ch.ready ? ' ready' : ''}${ch.opened ? ' open' : ''}" ${ch.ready ? 'onclick="openChest()" aria-label="Truhe öffnen"' : 'tabindex="-1" aria-hidden="true"'}><svg width="16" height="14" viewBox="0 0 24 20" fill="none" stroke="#D4A853" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><path d="M2 8h20v10H2zM2 8c0-4 3-6 10-6s10 2 10 6M12 8v4"></path></svg></button></div></div>
@@ -1481,6 +1509,7 @@ function renderView(quests) {
       ${open.length ? `<div class="quest-cols">${open.map(questRow).join('')}</div>`
         : `<div class="panel all-done"><b>${ch.opened ? 'Truhe geöffnet!' : 'Alle Tagesquests geschafft!'}</b><span>${ch.opened ? 'Morgen gibt es neue Quests.' : 'Tippt auf die goldene Truhe für euren Bonus.'}</span></div>`}
       ${done.length ? `<div class="quest-cols" style="margin-top:8px">${done.map(questRow).join('')}</div>` : ''}
+      ${extras.length ? `<div class="sec-head" style="margin-top:14px"><h2><span class="hk">宝</span>Sonderaufgaben</h2><div class="meta">je 1 Leckerli 🍡</div></div><div class="quest-cols">${extras.map(t => questRow({ t, c: null, kind: 'extra' })).join('')}</div>` : ''}
       ${bedarf.length ? `<div class="sec-head" style="margin-top:14px"><h2><span class="hk">要</span>Nach Bedarf</h2><div class="meta">wann immer nötig</div></div><div class="quest-cols">${bedarf.map(needRow).join('')}</div>` : ''}
       ${periodList('weekly', 'Diese Woche', '週', 4)}
       ${periodList('monthly', 'Diesen Monat', '月', 3)}`;
@@ -1618,6 +1647,7 @@ async function doCheck() {
   const temp = { ...row, id: 'tmp' + Date.now(), checked_by: ME.user_id, checked_at: new Date().toISOString() };
   CHECKS.push(temp); JUST = t.id + row.period;
   renderAll(); celebrate(t.need); vibrate();
+  if (isExtra(t)) { confettiBurst(); setBubble('Wow, eine Sonderaufgabe! Dafür gibt es ein Leckerli 🍡', 5000); }
   const { data, error } = await sb.from('hh_checks').insert(row).select().single();
   if (error) {
     CHECKS = CHECKS.filter(c => c !== temp);
@@ -1633,7 +1663,7 @@ function openNeed(n) {
   const row = t => { const c = checkFor(t, now); return `<div style="display:flex;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid #2A211B"><span style="width:22px;text-align:center;color:${c ? 'var(--matcha)' : '#5A4A3E'};font-weight:900">${c ? '✓' : '○'}</span><span style="flex-grow:1;${c ? 'color:var(--text-faint);text-decoration:line-through' : ''}">${esc(t.title)}</span><span style="font-size:12px;color:var(--text-dim)">${({ daily: 'täglich', weekly: 'Woche', monthly: 'Monat', asneeded: 'Bedarf', followup: 'danach' })[t.freq]}</span></div>`; };
   const grp = (f, title) => { const g = ts.filter(t => t.freq === f); return g.length ? `<div style="font-size:11px;letter-spacing:.12em;color:var(--gold);margin-top:8px">${title}</div>${g.map(row).join('')}` : ''; };
   openSheet(`<div><div class="kicker">MOCHIS BEDÜRFNIS</div><h2><span class="hk" style="background:${NEED_COLOR[n]};box-shadow:none;color:#1A1411">${NEED_KANJI[n]}</span>${NEED_LABEL[n]}: ${nd[n]} %</h2></div>
-    <p style="margin:0;color:var(--text-dim);font-size:14px;line-height:1.55">So ${NEED_LABEL[n].toLowerCase()} ist Mochi gerade. 100 % heißt: alles, was bis jetzt dran war, ist erledigt. Tagsüber sinkt der Wert langsam, wenn die täglichen Quests offen bleiben. ${NEED_TEXT[n]}</p>
+    <p style="margin:0;color:var(--text-dim);font-size:14px;line-height:1.55">So ${NEED_LABEL[n].toLowerCase()} ist Mochi gerade. Mochi ist jeden Tag mindestens zufrieden und wird mit jeder erledigten Quest glücklicher. Ein fleißiger Tag reicht für 100 %. ${NEED_TEXT[n]}</p>
     <div>${grp('daily', 'TÄGLICH')}${grp('asneeded', 'NACH BEDARF')}${grp('followup', 'FOLGE-QUESTS')}${grp('weekly', 'DIESE WOCHE')}${grp('monthly', 'DIESEN MONAT')}</div>
     <button class="btn ghost" onclick="closeSheet()">Alles klar</button>`);
 }
@@ -1655,10 +1685,10 @@ async function doUndo(id) {
 }
 async function openChest() {
   const today = dayKey();
-  const row = { household_id: HH.id, task_id: 'bonus-truhe', period: today, done_by: MEMBERS.map(m => m.user_id), points: 5 };
+  const row = { household_id: HH.id, task_id: 'bonus-truhe', period: today, done_by: MEMBERS.map(m => m.user_id), points: 10 };
   const temp = { ...row, id: 'tmp' + Date.now(), checked_by: ME.user_id, checked_at: new Date().toISOString() };
   CHECKS.push(temp); renderAll(); confettiBurst(); celebrate(null);
-  setBubble('Eine Truhe! +5 Bambus für euch beide!', 5000);
+  setBubble('Eine Truhe! +10 Bambus und ein Leckerli für mich!', 5000);
   const { data, error } = await sb.from('hh_checks').insert(row).select().single();
   if (error) { CHECKS = CHECKS.filter(c => c !== temp); await loadChecks(); } else CHECKS = CHECKS.map(c => c === temp ? data : c);
   renderAll(); checkMilestones();
