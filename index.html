@@ -1416,6 +1416,28 @@ async function feedMochi() {
   renderAll();
 }
 
+// Neue Sonderaufgabe direkt in der App eintragen
+let NEW_WHO = 'any';
+function openNewExtra() {
+  const opts = [['any', 'Wer mag'], [ME.user_id, 'Ich'], ...(OTHER ? [[OTHER.user_id, OTHER.display_name]] : []), ...(MEMBERS.length > 1 ? [['together', 'Zusammen']] : [])];
+  openSheet(`<div><div class="kicker">SONDERAUFGABE · +5 BAMBUS · 1 LECKERLI</div><h2>Was steht an?</h2></div>
+    <label class="field">Aufgabe<input id="newExtra" maxlength="70" placeholder="z. B. Dartscheibe aufhängen"></label>
+    <div style="display:flex;flex-direction:column;gap:8px"><span style="font-size:13px;color:var(--text-dim)">Wer macht's?</span>
+      <div class="whos">${opts.map(([k, l]) => `<button class="who-btn${k === NEW_WHO ? ' on' : ''}" onclick="NEW_WHO='${k}';document.querySelectorAll('.whos .who-btn').forEach(b=>b.classList.toggle('on',b===this))">${esc(l)}</button>`).join('')}</div></div>
+    <button class="btn" onclick="saveNewExtra()">Eintragen</button>`);
+  setTimeout(() => $('newExtra') && $('newExtra').focus(), 200);
+}
+async function saveNewExtra() {
+  const title = ($('newExtra').value || '').trim();
+  if (!title) { toast('Schreib kurz, was ansteht.'); return; }
+  const row = { household_id: HH.id, id: 'x-' + Date.now(), title, section: 'Extras', freq: 'asneeded', points: 5, default_who: NEW_WHO, need: 'froh', sort: 99 };
+  closeSheet();
+  const { error } = await sb.from('hh_tasks').insert(row);
+  if (error) { toast('Speichern hat nicht geklappt. Bist du online?'); return; }
+  TASKS.push(row); NEW_WHO = 'any'; renderAll();
+  setBubble('Neue Sonderaufgabe! Ich freu mich schon aufs Leckerli 🍡', 4500);
+}
+
 // ── Anzeigen ─────────────────────────────────────────────────────────────────
 function greeting() {
   const h = new Date().getHours();
@@ -1509,7 +1531,7 @@ function renderView(quests) {
       ${open.length ? `<div class="quest-cols">${open.map(questRow).join('')}</div>`
         : `<div class="panel all-done"><b>${ch.opened ? 'Truhe geöffnet!' : 'Alle Tagesquests geschafft!'}</b><span>${ch.opened ? 'Morgen gibt es neue Quests.' : 'Tippt auf die goldene Truhe für euren Bonus.'}</span></div>`}
       ${done.length ? `<div class="quest-cols" style="margin-top:8px">${done.map(questRow).join('')}</div>` : ''}
-      ${extras.length ? `<div class="sec-head" style="margin-top:14px"><h2><span class="hk">宝</span>Sonderaufgaben</h2><div class="meta">je 1 Leckerli 🍡</div></div><div class="quest-cols">${extras.map(t => questRow({ t, c: null, kind: 'extra' })).join('')}</div>` : ''}
+      <div class="sec-head" style="margin-top:14px"><h2><span class="hk">宝</span>Sonderaufgaben</h2><div class="meta">je 1 Leckerli 🍡</div></div>${extras.length ? `<div class="quest-cols">${extras.map(t => questRow({ t, c: null, kind: 'extra' })).join('')}</div>` : ''}<button class="btn ghost" style="margin-top:6px" onclick="openNewExtra()">+ Sonderaufgabe eintragen</button>
       ${bedarf.length ? `<div class="sec-head" style="margin-top:14px"><h2><span class="hk">要</span>Nach Bedarf</h2><div class="meta">wann immer nötig</div></div><div class="quest-cols">${bedarf.map(needRow).join('')}</div>` : ''}
       ${periodList('weekly', 'Diese Woche', '週', 4)}
       ${periodList('monthly', 'Diesen Monat', '月', 3)}`;
