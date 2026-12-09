@@ -19,7 +19,7 @@ self.addEventListener('fetch', e => {
   }).catch(() => caches.match(r).then(m => m || (r.mode === 'navigate' ? caches.match('./') : Response.error()))));
 });
 
-// Erinnerungen von Mochi (9 und 21 Uhr)
+// Erinnerungen von Mochi (9, 13:30 und 21 Uhr)
 self.addEventListener('push', e => {
   let d = {};
   try { d = e.data ? e.data.json() : {}; } catch (_) { d = { body: e.data && e.data.text() }; }

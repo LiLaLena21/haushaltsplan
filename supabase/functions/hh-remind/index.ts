@@ -1,5 +1,5 @@
-// Erinnerungen für den Haushaltsplan: morgens um 9 und abends um 21 Uhr (Berliner Zeit).
-// Wird stündlich von pg_cron aufgerufen (mit x-cron-secret) und sendet nur zur passenden Stunde.
+// Erinnerungen für den Haushaltsplan: 9 Uhr, 13:30 Uhr und 21 Uhr (Berliner Zeit).
+// Wird alle 30 Minuten von pg_cron aufgerufen (mit x-cron-secret) und sendet nur zur passenden Uhrzeit.
 // Aus der App kann man sich mit ?test=1 selbst eine Probe-Benachrichtigung schicken.
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
@@ -17,17 +17,17 @@ const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SE
 
 // Datum in Berlin
 function berlin(d = new Date()) {
-  const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hour12: false })
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false })
     .formatToParts(d).map(x => [x.type, x.value]));
-  const y = +p.year, m = +p.month, day = +p.day, hour = +p.hour % 24;
+  const y = +p.year, m = +p.month, day = +p.day, hour = +p.hour % 24, minute = +p.minute;
   const t = new Date(Date.UTC(y, m - 1, day)); const wd = t.getUTCDay() || 7; t.setUTCDate(t.getUTCDate() + 4 - wd);
   const y0 = new Date(Date.UTC(t.getUTCFullYear(), 0, 1));
   const week = `${t.getUTCFullYear()}-W${String(Math.ceil(((+t - +y0) / 86400000 + 1) / 7)).padStart(2, '0')}`;
-  return { hour, day: `${y}-${String(m).padStart(2, '0')}-${String(day).padStart(2, '0')}`, month: `${y}-${String(m).padStart(2, '0')}`, week, weekday: wd };
+  return { hour, minute, day: `${y}-${String(m).padStart(2, '0')}-${String(day).padStart(2, '0')}`, month: `${y}-${String(m).padStart(2, '0')}`, week, weekday: wd };
 }
 const list = (a: string[], n = 2) => a.length <= n ? a.join(' und ') : a.slice(0, n).join(', ') + ` und ${a.length - n} weitere`;
 
-async function messageFor(hid: string, slot: 'morgen' | 'abend') {
+async function messageFor(hid: string, slot: 'morgen' | 'mittag' | 'abend') {
   const b = berlin();
   const [{ data: tasks }, { data: checks }] = await Promise.all([
     db.from('hh_tasks').select('*').eq('household_id', hid).eq('active', true).order('sort'),
@@ -48,12 +48,18 @@ async function messageFor(hid: string, slot: 'morgen' | 'abend') {
     const lastDays = new Date(Date.UTC(+b.month.slice(0, 4), +b.month.slice(5, 7), 0)).getUTCDate() - +b.day.slice(8) < 7;
     if (monthly.length && lastDays) parts.push(`Der Monat ist bald rum, noch ${monthly.length} Monatsquests offen.`);
     if (follow.length) parts.push(`Außerdem wartet noch: ${list(follow)}.`);
-    if (!parts.length) return null;
-    return { title: 'Guten Morgen von Mochi', body: parts.join(' ') };
+    const daily = T.filter(t => t.freq === 'daily' && !has(t.id, b.day)).map(t => t.title);
+    if (daily.length) parts.unshift(`Heute stehen ${daily.length} Tagesquests an.`);
+    if (!parts.length) parts.push('Heute ist alles entspannt. Schau trotzdem kurz bei mir vorbei!');
+    return { title: 'Guten Morgen von Mochi 🐼', body: parts.join(' ') };
   } else {
     const daily = T.filter(t => t.freq === 'daily' && !has(t.id, b.day)).map(t => t.title);
     const all = [...daily, ...follow];
-    if (!all.length) return null;
+    if (slot === 'mittag') {
+      if (!all.length) return { title: 'Mochi ist happy 🎋', body: 'Die Tagesquests sind schon erledigt. Stark!' };
+      return { title: 'Mittagspause mit Mochi 🐼', body: `Noch offen: ${list(all, 3)}. Ein kleiner Haken reicht schon.` };
+    }
+    if (!all.length) return { title: 'Gute Nacht von Mochi 🌙', body: 'Alles erledigt heute. Mochi ist satt und zufrieden.' };
     return { title: 'Mochi erinnert euch', body: `Heute noch offen: ${list(all, 3)}.` };
   }
 }
@@ -105,8 +111,10 @@ Deno.serve(async (req: Request) => {
   if (req.headers.get('x-cron-secret') !== S.cron_secret) return json(req, { error: 'nein' }, 403);
   const b = berlin();
   const forced = url.searchParams.get('slot');
-  const slot = forced === 'morgen' || forced === 'abend' ? forced : b.hour === 9 ? 'morgen' : b.hour === 21 ? 'abend' : null;
-  if (!slot) return json(req, { skipped: b.hour });
+  const at = (h: number, m: number) => b.hour === h && Math.abs(b.minute - m) < 15;
+  const slot = forced === 'morgen' || forced === 'mittag' || forced === 'abend' ? forced
+    : at(9, 0) ? 'morgen' : at(13, 30) ? 'mittag' : at(21, 0) ? 'abend' : null;
+  if (!slot) return json(req, { skipped: `${b.hour}:${b.minute}` });
   const { data: subs } = await db.from('hh_push_subs').select('*');
   const byHh: Record<string, any[]> = {};
   (subs || []).forEach(s => { (byHh[s.household_id] = byHh[s.household_id] || []).push(s); });

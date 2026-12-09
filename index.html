@@ -1687,14 +1687,14 @@ function openMenu() {
     <div class="menu-list">
       <button class="menu-item" onclick="show('monat');closeSheet()"><span>Monatsziel & Monatsquests<small>Belohnung und Ziel festlegen</small></span></button>
       <button class="menu-item" id="installItem" style="display:none" onclick="closeSheet();pwaInstall()"><span>Als App installieren<small>Mit Mochi-Symbol auf dem Startbildschirm</small></span></button>
-      <button class="menu-item" id="pushItem" onclick="togglePush()"><span>Erinnerungen um 9 und 21 Uhr<small id="pushState">…</small></span></button>
+      <button class="menu-item" id="pushItem" onclick="togglePush()"><span>Erinnerungen um 9, 13:30 und 21 Uhr<small id="pushState">…</small></span></button>
       <button class="menu-item" id="pushTest" style="display:none" onclick="testPush()"><span>Test-Erinnerung schicken<small>Kommt gleich auf dieses Gerät</small></span></button>
       <button class="menu-item" onclick="closeSheet();acctShow('setpw',{mode:'change'})"><span>Passwort ändern<small>${esc(Acct.user && Acct.user.email || '')}</small></span></button>
       <button class="menu-item danger" onclick="acctLogout()"><span>Ausloggen</span></button>
     </div>`);
   pwaUpdate(); pushUi();
 }
-// Erinnerungen per Push: morgens 9 Uhr (Woche, Monat, Offenes) und abends 21 Uhr (was heute noch fehlt)
+// Erinnerungen per Push: morgens 9 Uhr (Woche, Monat, Offenes), mittags 13:30 und abends 21 Uhr (was heute noch fehlt)
 const VAPID_PUBLIC = 'BEZT0EuXvyh1SQq3sNVMqna4ZjT10R1nTyH6TKr9pJocnHUvcQE27PMnuEnerYX-SGwnONAvvK-MDMS1PpH9w4k';
 const pushOk = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 const isIos = () => /iPhone|iPad|iPod/.test(navigator.userAgent);
@@ -1740,7 +1740,7 @@ async function togglePush() {
     const r = await navigator.serviceWorker.ready;
     const sub = await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64u(VAPID_PUBLIC) });
     await savePushSub(sub); setPushWanted(true);
-    toast('Erinnerungen an. Mochi meldet sich um 9 und 21 Uhr.');
+    toast('Erinnerungen an. Mochi meldet sich um 9, 13:30 und 21 Uhr.');
   } catch (e) { console.error(e); toast('Hat nicht geklappt: ' + (e.message || e)); }
   pushUi();
 }
