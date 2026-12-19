@@ -455,6 +455,9 @@
   @keyframes breathe { 0%,100% { transform: translateX(-50%) scale(1, 1); } 50% { transform: translateX(-50%) scale(1.012, 1.028); } }
   @media (max-width: 899px) { body[data-view="heute"] .mochi-wrap { bottom: calc(24vh + env(safe-area-inset-bottom)); height: min(38vh, 340px); }
     body[data-view="heute"] .scene { background-size: auto 135% !important; background-position: center 100% !important; } }
+  .fxbig { animation: floatBig 2.4s ease-out forwards; opacity: 0; }
+  .fxbig svg { width: calc(26px * var(--sz)); height: calc(26px * var(--sz)); filter: drop-shadow(0 2px 4px rgba(0,0,0,.4)); }
+  @keyframes floatBig { 0% { opacity: 0; transform: translate(0, 0) scale(.5); } 15% { opacity: 1; transform: translate(0, -40px) scale(1.1); } 100% { opacity: 0; transform: translate(var(--dx), -65vh) scale(1); } }
 /* ACCOUNT-CSS:END */
 </style>
 </head>
@@ -1374,13 +1377,21 @@ function celebrate(need) {
   if (!$('scene').offsetParent) miniMochi(need);
   if (ACT !== 'tickle' && ACT !== 'treat') playOnce('jump');
   const scene = $('scene'); const r = scene.getBoundingClientRect();
-  for (let i = 0; i < 6; i++) {
-    const f = document.createElement('div'); f.className = 'fx';
-    f.style.left = (r.width / 2 - 10 + (Math.random() * 80 - 40)) + 'px'; f.style.top = (r.height - 110) + 'px';
-    f.style.setProperty('--dx', (Math.random() * 60 - 30) + 'px'); f.style.animationDelay = (i * 0.09) + 's';
+  const big = innerWidth < 900 && document.body.dataset.view === 'heute';
+  const n = big ? 26 : 6;
+  for (let i = 0; i < n; i++) {
+    const f = document.createElement('div'); f.className = big ? 'fx fxbig' : 'fx';
+    if (big) {
+      f.style.left = (Math.random() * (r.width - 30)) + 'px'; f.style.top = (r.height * (0.55 + Math.random() * 0.35)) + 'px';
+      f.style.setProperty('--dx', (Math.random() * 80 - 40) + 'px'); f.style.setProperty('--sz', (0.9 + Math.random() * 1.1).toFixed(2));
+      f.style.animationDelay = (Math.random() * 0.6) + 's';
+    } else {
+      f.style.left = (r.width / 2 - 10 + (Math.random() * 80 - 40)) + 'px'; f.style.top = (r.height - 110) + 'px';
+      f.style.setProperty('--dx', (Math.random() * 60 - 30) + 'px'); f.style.animationDelay = (i * 0.09) + 's';
+    }
     f.innerHTML = i % 2 ? `<svg width="18" height="18" viewBox="0 0 24 24" fill="#FF6EB4"><path d="M12 21s-8-5-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 6-8 11-8 11z"/></svg>`
       : `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#A3BC72" stroke-width="2.4" stroke-linecap="round"><path d="M9 22V4M7 10h4M9 6c3-3 7-3 10-1-3 2-7 2-10 1z"/></svg>`;
-    scene.appendChild(f); setTimeout(() => f.remove(), 1800);
+    scene.appendChild(f); setTimeout(() => f.remove(), big ? 3200 : 1800);
   }
 }
 
