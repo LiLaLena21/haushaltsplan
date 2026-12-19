@@ -453,7 +453,8 @@
   }
   .spr.still { animation: breathe 4.2s ease-in-out infinite; background-position: 0 0; transform-origin: 50% 100%; }
   @keyframes breathe { 0%,100% { transform: translateX(-50%) scale(1, 1); } 50% { transform: translateX(-50%) scale(1.012, 1.028); } }
-  @media (max-width: 899px) { body[data-view="heute"] .mochi-wrap { bottom: calc(31vh + env(safe-area-inset-bottom)); height: min(32vh, 290px); } }
+  @media (max-width: 899px) { body[data-view="heute"] .mochi-wrap { bottom: calc(24vh + env(safe-area-inset-bottom)); height: min(38vh, 340px); }
+    body[data-view="heute"] .scene { background-size: auto 135% !important; background-position: center 100% !important; } }
 /* ACCOUNT-CSS:END */
 </style>
 </head>
