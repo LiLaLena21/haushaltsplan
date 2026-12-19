@@ -1283,7 +1283,7 @@ function nextAct() {
     a = pool[Math.floor(Math.random() * pool.length)];
   }
   ACT = a; renderAll();
-  clearTimeout(actTimer); actTimer = setTimeout(nextAct, a === 'sit' ? 25000 + Math.random() * 20000 : 6000 + Math.random() * 3000);
+  clearTimeout(actTimer); actTimer = setTimeout(nextAct, a === 'sit' ? 25000 + Math.random() * 20000 : (SPR[a] || 2) * 1000);
 }
 function renderMochi(nd, ml) {
   const mood = currentMood(nd);
