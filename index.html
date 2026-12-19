@@ -118,6 +118,12 @@
   .lvtag { background: var(--gold); color: var(--bg); border-radius: 10px; padding: 3px 9px; font-size: 12px; font-weight: 900; box-shadow: 0 3px 0 var(--gold-deep); }
   .mochi-wrap { position: absolute; left: 50%; bottom: 96px; width: 190px; height: 200px; transform: translateX(-50%); transform-origin: 50% 100%; z-index: 2; }
   .mochi-wrap svg { width: 100%; height: 100%; overflow: visible; }
+  .scene { background-size: cover; background-position: center 78%; transition: background-image .6s; }
+  .spr { position: absolute; left: 50%; bottom: 0; width: 125%; aspect-ratio: 1; transform: translateX(-50%); background-repeat: no-repeat; background-size: 800% 100%; animation: spr var(--d, 1.4s) steps(8) var(--n, infinite); }
+  .spr.still { animation: none; }
+  .spr .hd { position: absolute; left: 25%; right: 25%; top: 4%; height: 40%; }
+  @keyframes spr { from { background-position: 0% 0; } to { background-position: 114.2857% 0; } }
+  .ispr { width: 100%; height: 100%; background-repeat: no-repeat; background-size: 800% 100%; background-position: 0 0; }
   .mochi-info { padding: 12px 14px 14px; border-top: 2px solid var(--border); display: flex; flex-direction: column; gap: 10px; }
   .mochi-name { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
   .mochi-name b { font-family: 'Shippori Mincho', serif; font-size: 22px; font-weight: 800; }
@@ -186,7 +192,7 @@
   .grr { transform-box: view-box; animation: grr 3.5s ease-in-out infinite; }
   .stink path { transform-box: fill-box; animation: stink 2.4s ease-in-out infinite; }
   .chew { transform-box: fill-box; transform-origin: center; animation: chew 5s ease-in-out infinite; }
-  @media (prefers-reduced-motion: reduce) { #mBody, .eye, #earL, #earR, .leaf, .zzz, .tw, .sway, .flicker, .shimmer, .mist, .fly, .pupil, .nibble, .chew, .wave, .bob, .grr, .stink path { animation: none !important; } .mochi-wrap.jump { animation: none; } }
+  @media (prefers-reduced-motion: reduce) { .spr, #mBody, .eye, #earL, #earR, .leaf, .zzz, .tw, .sway, .flicker, .shimmer, .mist, .fly, .pupil, .nibble, .chew, .wave, .bob, .grr, .stink path { animation: none !important; } .mochi-wrap.jump { animation: none; } }
 
   /* Duell & Monatsziel */
   .duel { padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; cursor: pointer; }
@@ -983,7 +989,7 @@ const UNLOCKS = [
   { lvl: 20, id: 'hain', name: 'Bambushain', desc: 'Mochis eigener kleiner Wald' },
   { lvl: 25, id: 'hut', name: 'Strohhut', desc: 'Für den weisen Panda' },
 ];
-const hasUnlock = (id, lvl) => { const u = UNLOCKS.find(x => x.id === id); return u && lvl >= u.lvl; };
+const hasUnlock = () => false;   // keine Freischaltungen mehr
 
 // Fälligkeitstag einer Wochen- oder Monatsaufgabe im aktuellen Zeitraum.
 // Was vor dem Start des Haushalts fällig war, zählt nicht (sonst wäre am ersten Tag alles überfällig).
@@ -1118,71 +1124,9 @@ const SKY = {
   morgen: ['#3A4A6A', '#B07A78', '#F0B48A'], tag: ['#5E93BC', '#A3C8DA', '#E2E9D6'],
   abend: ['#1E1E34', '#5A3A4A', '#B0603E'], nacht: ['#0B111C', '#121B28', '#1A2630'],
 };
-function sceneBg(lvl) {
-  const s = season(), ph = dayPhase(), sky = SKY[ph], dark = ph === 'nacht' || ph === 'abend', night = ph === 'nacht', LD = LAND[ph];
-  const defs = `<defs>
-    <linearGradient id="gSky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${sky[0]}"/><stop offset=".6" stop-color="${sky[1]}"/><stop offset="1" stop-color="${sky[2]}"/></linearGradient>
-    <radialGradient id="gGlow"><stop offset="0" stop-color="#F4C77A" stop-opacity=".35"/><stop offset="1" stop-color="#F4C77A" stop-opacity="0"/></radialGradient>
-    <radialGradient id="gMoon"><stop offset="0" stop-color="#F3E7C6" stop-opacity=".35"/><stop offset="1" stop-color="#F3E7C6" stop-opacity="0"/></radialGradient>
-    <radialGradient id="gFly"><stop offset="0" stop-color="#E9F7A0"/><stop offset="1" stop-color="#E9F7A0" stop-opacity="0"/></radialGradient>
-  </defs>`;
-  let h = defs + `<rect width="300" height="360" fill="url(#gSky)"/>`;
-  if (night) h += [[40, 30], [90, 60], [150, 22], [200, 48], [120, 92], [30, 110], [260, 120], [175, 80], [70, 140], [240, 18]].map(([x, y], i) => `<circle class="tw" style="animation-delay:${(i * .7) % 4}s" cx="${x}" cy="${y}" r="${i % 3 ? 1.1 : 1.6}" fill="#F3E7C6"/>`).join('');
-  // Aufbau von hinten nach vorn. Auf dem Handy ist nur etwa x 45 bis 255 zu sehen, darum steht alles Wichtige dort.
-  // Sonne am Tag hoch, morgens und abends tief und warm, nachts der Mond
-  h += night
-    ? `<circle cx="200" cy="66" r="56" fill="url(#gMoon)"/><circle cx="200" cy="66" r="22" fill="#EFE3C2"/><circle cx="192" cy="61" r="4.5" fill="#D9CCA8" opacity=".6"/><circle cx="207" cy="74" r="3" fill="#D9CCA8" opacity=".5"/>`
-    : ph === 'tag'
-      ? `<circle cx="205" cy="62" r="44" fill="url(#gMoon)"/><circle cx="205" cy="62" r="19" fill="#F6E2A6"/>`
-      : `<circle cx="${ph === 'abend' ? 222 : 86}" cy="${ph === 'abend' ? 168 : 160}" r="52" fill="#F4A45A" opacity=".2"/><circle cx="${ph === 'abend' ? 222 : 86}" cy="${ph === 'abend' ? 168 : 160}" r="21" fill="${ph === 'abend' ? '#F08A4B' : '#F6C27E'}"/>`;
-  const band = (x, y, w, o) => `<rect class="mist" x="${x}" y="${y}" width="${w}" height="6" rx="3" fill="#F3EAD6" opacity="${o}"/>`;
-  const fog = night ? .06 : .16;
-  // ferne Hügelkette links und großer Berg mit Schneekappe rechts der Mitte
-  h += `<path d="M-20 214C10 196 40 186 70 190C95 180 118 178 140 188L160 214Z" fill="${LD.m1}" opacity="${night ? .45 : .75}"/>
-    <path d="M70 214L160 118Q172 106 184 118L290 214Z" fill="${LD.m1}" opacity="${night ? .6 : 1}"/>
-    <path d="M147.7 131.2L160 118Q172 106 184 118L196.5 130.6L190 128L185 134L179 128.5L172 135L166 129L159 135L153 129Z" fill="#EEE6D2" opacity="${night ? .45 : .9}"/>
-    ${band(40, 196, 120, fog)}${band(150, 205, 110, fog * .8)}`;
-  // Mittelgrund: Hügel mit kleinem Torii links und Pagode rechts, gleiche Entfernung, passende Größe
-  h += `<path d="M-20 236C20 222 60 218 100 224C140 216 190 212 230 218C260 214 290 216 320 220V360H-20Z" fill="${LD.m2}"/>
-    <g transform="translate(70 206)"><path d="M-3 3h26M0 7h20" stroke="#A33A2A" stroke-width="2.6" stroke-linecap="round"/><path d="M-4 2c9-3 19-3 28 0" stroke="#2A1612" stroke-width="2" fill="none"/><path d="M3 7v15M17 7v15" stroke="#A33A2A" stroke-width="2.2"/></g>
-    <g transform="translate(200 196)">
-      <path d="M2 26V12h28v14z" fill="${night ? '#2A2622' : '#D9CBB0'}"/>
-      <path d="M8 26V16h6v10zM18 16h8v6h-8z" fill="${night ? (dark ? '#C98A4A' : '#1A1714') : '#5A4636'}" opacity="${night ? .9 : 1}"/>
-      <path d="M-6 13C4 11 10 4 16 1C22 4 28 11 38 13C30 12 24 12 16 12S2 12-6 13z" fill="${night ? '#141C24' : '#3E3A44'}"/>
-      <path d="M0 26h32" stroke="${night ? '#141C24' : '#4A3A2E'}" stroke-width="2"/>
-    </g>
-    ${band(80, 230, 140, fog * .7)}`;
-  // Vordergrund: Wiese, Trittsteine zum Torii, Teich, Gras
-  h += `<path d="M-20 252C40 244 100 242 150 244S260 242 320 248V360H-20Z" fill="${LD.g}"/>
-    ${[[96, 250, 5, 1.6], [106, 256, 6, 1.9], [118, 263, 7.5, 2.3], [132, 270, 9, 2.8]].map(([x, y, rx, ry]) => `<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="${night ? '#3A3F3A' : '#8E8E80'}" opacity=".85"/>`).join('')}
-    <ellipse cx="216" cy="262" rx="30" ry="6.5" fill="${LD.pond}"/><ellipse cx="216" cy="261" rx="30" ry="6.5" fill="none" stroke="${night ? '#2A3A34' : '#7A8E70'}" stroke-width="1.5"/>
-    <ellipse class="shimmer" cx="214" cy="261" rx="9" ry="1.6" fill="#F3EAD6" opacity=".55"/>
-    <path d="M186 262l2-6 2 6M244 262l2-7 2 7M78 262l2-6 2 6M160 250l1.5-5 1.5 5" stroke="${night ? '#2E4A34' : '#3E6B45'}" stroke-width="1.6" fill="none" stroke-linecap="round"/>`;
-  // Steinlaterne links im Vordergrund
-  h += `<g transform="translate(50 228) scale(.8)"><path d="M6 50h20M10 50V38h12v12" fill="#6A6A60" stroke="#3A3A34" stroke-width="1.5"/><path d="M4 38h24l-3-5H7z" fill="#77776C"/><rect x="8" y="20" width="16" height="13" fill="#77776C"/><rect x="11" y="23" width="10" height="7" fill="${dark ? '#F4B45A' : '#5A5A50'}" class="${dark ? 'flicker' : ''}"/><path d="M1 20h30l-6-8H7z" fill="#77776C"/><circle cx="16" cy="9" r="3" fill="#77776C"/></g>`;
-  if (dark) h += `<circle class="flicker" cx="63" cy="250" r="22" fill="url(#gGlow)"/>`;
-  // Bambushain an beiden Seiten, Stangen stehen auf dem Boden, Blätter hängen an den Stangen
-  const stalk = (x, top, w, o) => `<path d="M${x} 300V${top}" stroke="#2F5236" stroke-width="${w}" stroke-linecap="round" opacity="${o}"/>` + [0.25, 0.5, 0.75].map(f => `<path d="M${x - w / 2 - 1} ${300 - (300 - top) * f}h${w + 2}" stroke="#1E3A26" stroke-width="2" opacity="${o}"/>`).join('');
-  const bleaf = (x, y, dir, sc = 1) => `<path d="M${x} ${y}c${dir * 10 * sc} ${-6 * sc} ${dir * 20 * sc} ${-5 * sc} ${dir * 26 * sc} ${-1 * sc}c${-dir * 9 * sc} ${4 * sc} ${-dir * 18 * sc} ${4 * sc} ${-dir * 26 * sc} ${1 * sc}z" fill="#3A6B44"/>`;
-  h += `<g class="sway" style="transform-origin:46px 300px">${stalk(40, -10, 6, .75)}${stalk(52, -10, 7, 1)}${bleaf(52, 150, 1)}${bleaf(52, 200, 1, .8)}${bleaf(40, 110, -1)}</g>
-    <g class="sway" style="transform-origin:254px 300px;animation-delay:-2s">${stalk(260, -10, 6, .75)}${stalk(249, -10, 7, 1)}${bleaf(249, 170, -1)}${bleaf(249, 215, -1, .8)}${bleaf(260, 130, 1)}</g>`;
-  // Papierlaternen an einem Zweig der linken Bambusstange
-  h += `<g class="sway" style="transform-origin:46px 300px"><path d="M52 64C76 58 104 60 136 70" stroke="#2F5236" stroke-width="2.6" fill="none" stroke-linecap="round"/>${bleaf(136, 70, 1, .7)}`
-    + [[76, 60.5, 74], [100, 61, 82], [124, 66, 78]].map(([x, y0, y], i) => `<path d="M${x} ${y0}V${y}" stroke="#3A2A22" stroke-width="1.1"/><g transform="translate(${x} ${y})">${dark ? '<circle cx="0" cy="14" r="17" fill="url(#gGlow)"/>' : ''}<rect x="-7" y="5" width="14" height="18" rx="6.5" fill="${dark ? '#D9573F' : '#B8452F'}" class="${dark ? 'flicker' : ''}" style="animation-delay:${i * .6}s"/><path d="M-7 10h14M-7 18h14" stroke="#2A1612" stroke-width=".8" opacity=".5"/><rect x="-4" y="4" width="8" height="2" fill="#2A1612"/><rect x="-4" y="22" width="8" height="2" fill="#2A1612"/><text x="0" y="17" text-anchor="middle" font-size="7" font-family="Shippori Mincho, serif" font-weight="800" fill="#2A1612" opacity=".75">${'家餅竹'[i]}</text></g>`).join('') + `</g>`;
-  // Glühwürmchen abends und nachts (nicht im Winter)
-  if (dark && s.key !== 'winter') h += [[80, 236], [196, 226], [150, 250], [232, 244], [70, 200]].map(([x, y], i) => `<circle class="fly" style="animation-delay:${-i * 1.7}s;animation-duration:${6 + i}s" cx="${x}" cy="${y}" r="4" fill="url(#gFly)"/>`).join('');
-  // warmes Licht hinter Mochi
-  h += `<ellipse cx="150" cy="262" rx="80" ry="50" fill="url(#gGlow)" opacity="${dark ? .8 : .35}"/>`;
-  // Bambus rund um Mochi: wächst mit dem Level
-  const n = Math.min(STALKS.length, Math.max(0, lvl - 1)), big = hasUnlock('hain', lvl) ? 1.8 : 1;
-  for (let i = 0; i < n; i++) { const [x, y, hh] = STALKS[i];
-    h += `<g><path d="M${x} ${y}V${y - hh * big}" stroke="#6F8F55" stroke-width="4" stroke-linecap="round"/><path d="M${x - 2} ${y - hh * big * .5}h4" stroke="#4E6B3C" stroke-width="2"/><path d="M${x} ${y - hh * big + 2}c5-5 11-5 15-2-5 3-10 3-15 2z" fill="#7E9A62"/></g>`; }
-  if (hasUnlock('haufen', lvl)) h += `<g transform="translate(70 252) scale(.7)"><path d="M0 12h40M3 7h34M6 2h28" stroke="#7E9A62" stroke-width="5" stroke-linecap="round"/></g>`;
-  if (hasUnlock('korb', lvl)) h += `<g transform="translate(226 252) scale(.65)"><path d="M4 12l3 18h26l3-18z" fill="#8A6A3E" stroke="#5C4526" stroke-width="2"/><path d="M8 18h24M9 24h22" stroke="#5C4526" stroke-width="1.5"/><path d="M12 12V0M20 12V-4M28 12V2" stroke="#7E9A62" stroke-width="3.5" stroke-linecap="round"/></g>`;
-  if (hasUnlock('tee', lvl)) h += `<g transform="translate(66 266) scale(.8)"><rect x="-6" y="13" width="32" height="5" rx="2" fill="#5C3A2E"/><path d="M0 4h20c0 7-4 11-10 11S0 11 0 4z" fill="#3E5A44" stroke="#D4C9B0" stroke-width="1.5"/><ellipse cx="10" cy="4" rx="10" ry="2.5" fill="#9DBB82"/></g>`;
-  if (hasUnlock('bonsai', lvl)) h += `<g transform="translate(222 226) scale(.75)"><rect x="4" y="30" width="26" height="10" rx="2" fill="#5C3A2E"/><path d="M17 30c0-8-6-10-4-18" stroke="#6B4A33" stroke-width="4" fill="none" stroke-linecap="round"/><circle cx="10" cy="12" r="9" fill="#3E6B45"/><circle cx="24" cy="8" r="8" fill="#4E7B52"/></g>`;
-  if (hasUnlock('laterne', lvl)) h += `<g class="sway" style="transform-origin:254px 300px;animation-delay:-2s"><path d="M249 112C236 110 226 112 216 118" stroke="#2F5236" stroke-width="2.4" fill="none" stroke-linecap="round"/><path d="M220 116v10" stroke="#3A2A22" stroke-width="1.2"/><g transform="translate(220 126)"><rect x="-9" y="0" width="18" height="24" rx="8.5" fill="${dark ? '#D9573F' : '#B8452F'}" class="${dark ? 'flicker' : ''}"/><path d="M-9 8h18M-9 16h18" stroke="#2A1612" stroke-width=".8" opacity=".5"/><rect x="-5" y="-1" width="10" height="2.5" fill="#2A1612"/><rect x="-5" y="22.5" width="10" height="2.5" fill="#2A1612"/><text x="0" y="16" text-anchor="middle" font-size="9" font-family="Shippori Mincho, serif" font-weight="800" fill="#2A1612" opacity=".75">灯</text>${dark ? '<circle cx="0" cy="12" r="20" fill="url(#gGlow)"/>' : ''}</g></g>`;
-  $('sceneBg').innerHTML = h;
+function sceneBg() {
+  const ph = dayPhase(), sc = $('scene');
+  if (sc && sc.dataset.ph !== ph) { sc.style.backgroundImage = `url(img/bg-${ph}.webp)`; sc.dataset.ph = ph; $('sceneBg').innerHTML = ''; }
 }
 // Mochi wächst: als Baby großer Kopf, kleiner Körper, große glänzende Augen; später schlanker und größer
 const BUILD = [
@@ -1192,6 +1136,22 @@ const BUILD = [
   { head: [52, 45], body: [54, 44], ear: 17, eye: 5, arm: [15, 25], leg: [21, 13] },               // groß
   { head: [52, 45], body: [56, 46], ear: 17, eye: 5, arm: [15, 25], leg: [21, 13], wise: true },   // weise
 ];
+const SPR = { idle: 1.8, eat: 1.4, wave: 1.1, ball: 1.4, sleep: 3.2, jump: 1, treat: 1.8, tickle: 1.1, tea: 2 };
+const ONCE = ['jump', 'treat', 'tickle'];
+function spriteAct(mood, act) {
+  if (mood === 'sleep') return 'sleep';
+  return ({ sit: 'idle', eat: 'eat', wave: 'wave', ball: 'ball', tea: 'tea', jump: 'jump', treat: 'treat', tickle: 'tickle' })[act] || 'idle';
+}
+// kleines Standbild von Mochi für Hinweise und Fenster
+const mochiPic = (a = 'wave') => `<div class="ispr" style="background-image:url(img/m-${a}.webp);background-position:${a === 'wave' ? '42.857%' : '0%'} 0"></div>`;
+// Einmal-Animationen (Hüpfen, Leckerli, Kitzeln) spielen einmal und kehren dann zum Sitzen zurück
+let onceTimer = null;
+function playOnce(a) {
+  ACT = a; MOOD_OVERRIDE = null; clearTimeout(onceTimer);
+  const el = $('mochi'); if (el) el.dataset.key = '';
+  renderAll();
+  onceTimer = setTimeout(() => { if (ACT === a) { ACT = 'sit'; renderAll(); } }, SPR[a] * 1000 * (a === 'treat' ? 2 : 1));
+}
 function mochiSVG(mood, lvl, act = 'eat', F = {}) {
   const st = Math.max(0, STAGES.indexOf(stageOf(lvl))), B = BUILD[st];
   const low = mood === 'low';
@@ -1299,7 +1259,7 @@ let ACT = 'eat', actTimer = null;
 function nextAct() {
   const mood = currentMood(needs());
   const pool = mood === 'happy' ? ['wave', 'wave', 'ball', 'ball', 'eat', 'sit'] : ['eat', 'eat', 'ball', 'wave', 'sit'];
-  if (hasUnlock('tee', mochiLevel().lvl)) pool.push('tea', 'tea');
+  pool.push('tea', 'sit', 'sit');
   let a; do { a = pool[Math.floor(Math.random() * pool.length)]; } while (a === ACT && pool.length > 1);
   ACT = a; renderAll();
   clearTimeout(actTimer); actTimer = setTimeout(nextAct, 7000 + Math.random() * 7000);
@@ -1307,13 +1267,18 @@ function nextAct() {
 function renderMochi(nd, ml) {
   const mood = currentMood(nd);
   if (!actTimer) actTimer = setTimeout(nextAct, 7000 + Math.random() * 7000);
-  const act = mood !== 'happy' && ACT === 'wave' ? 'sit' : ACT;
+  const act = ACT;
   const el = $('mochi');
   const F = needFlags(nd);
-  const key = mood + '|' + ml.lvl + '|' + act + '|' + JSON.stringify(F);
-  if (el.dataset.key !== key) { el.innerHTML = mochiSVG(mood, ml.lvl, act, F) + (mood === 'sleep' ? '<span class="zzz" style="left:120px;top:10px;font-size:18px">z</span><span class="zzz" style="left:132px;top:-6px;font-size:14px;animation-delay:1.3s">z</span>' : ''); el.dataset.key = key; }
+    const sa = spriteAct(mood, act), key2 = sa + '|' + ml.lvl;
+  if (el.dataset.key !== key2) {
+    const once = ONCE.includes(sa);
+    el.innerHTML = `<div class="spr" style="background-image:url(img/m-${sa}.webp);--d:${SPR[sa]}s;--n:${once ? (sa === 'treat' ? 2 : 1) : 'infinite'}${once ? ';animation-fill-mode:forwards' : ''}"><div class="hd" id="mHead"></div></div>`
+      + (mood === 'sleep' ? '<span class="zzz" style="left:62%;top:0;font-size:18px">z</span><span class="zzz" style="left:70%;top:-8%;font-size:14px;animation-delay:1.3s">z</span>' : '');
+    el.dataset.key = key2;
+  }
   el.style.setProperty('--ms', stageOf(ml.lvl).scale);
-  sceneBg(ml.lvl);
+  sceneBg();
 }
 // Schlägt eine offene Aufgabe vor, die das Bedürfnis füllt: erst heutige Quests, dann Wochenaufgaben, dann nach Bedarf
 function taskForNeed(n, quests) {
@@ -1363,8 +1328,7 @@ const TAP_LINES = ['Nochmal! Nochmal!', 'Ich bin so stolz auf euch.', '*kuschelt
 function tapMochi() {
   if (isNight()) { setBubble('Pssst … Mochi schläft. Zzz …'); return; }
   TAPS = (TAPS || 0) + 1;
-  ACT = ['wave', 'ball', 'eat', 'wave'][TAPS % 4];
-  celebrate(null); renderAll();
+  celebrate(null); playOnce('tickle');
   setBubble(TAPS % 5 === 0 && treatsLeft() > 0 ? 'Hast du ein Leckerli für mich? Tipp auf den Dango!' : TAP_LINES[Math.floor(Math.random() * TAP_LINES.length)]);
   clearTimeout(moodTimer); moodTimer = setTimeout(() => { MOOD_OVERRIDE = null; renderAll(); }, 2500);
 }
@@ -1381,14 +1345,13 @@ function jump() { const m = $('mochi'); m.classList.remove('jump'); void m.offse
 function miniMochi(need) {
   document.querySelectorAll('.mini').forEach(m => m.remove());
   const el = document.createElement('div'); el.className = 'mini';
-  el.innerHTML = `<div class="h">${mochiSVG('happy', mochiLevel().lvl)}</div><span>${need ? `Mochi freut sich: <b>${NEED_LABEL[need].toLowerCase()}</b> steigt!` : 'Mochi freut sich!'}</span>`;
+  el.innerHTML = `<div class="h">${mochiPic('wave')}</div><span>${need ? `Mochi freut sich: <b>${NEED_LABEL[need].toLowerCase()}</b> steigt!` : 'Mochi freut sich!'}</span>`;
   document.body.appendChild(el);
   setTimeout(() => { el.style.opacity = '0'; }, 1800); setTimeout(() => el.remove(), 2300);
 }
 function celebrate(need) {
   if (!$('scene').offsetParent) miniMochi(need);
-  jump(); MOOD_OVERRIDE = 'happy';
-  clearTimeout(moodTimer); moodTimer = setTimeout(() => { MOOD_OVERRIDE = null; renderAll(); }, 2600);
+  if (ACT !== 'tickle' && ACT !== 'treat') playOnce('jump');
   const scene = $('scene'); const r = scene.getBoundingClientRect();
   for (let i = 0; i < 6; i++) {
     const f = document.createElement('div'); f.className = 'fx';
@@ -1402,7 +1365,8 @@ function celebrate(need) {
 
 // ── Leckerli ─────────────────────────────────────────────────────────────────
 const isExtra = t => t && t.section === 'Extras';
-const treatsEarned = () => CHECKS.filter(c => c.task_id === 'bonus-truhe' || isExtra(taskById(c.task_id))).length;
+// Leckerli gibt es für Sonderaufgaben, die Tagestruhe und jedes neue Level von Mochi
+const treatsEarned = () => CHECKS.filter(c => c.task_id === 'bonus-truhe' || isExtra(taskById(c.task_id))).length + mochiLevel().lvl - 1;
 const treatsLeft = () => Math.max(0, treatsEarned() - CHECKS.filter(c => c.task_id === 'leckerli').length);
 const FEED_LINES = ['Mmmh, Dango! Danke!', 'Das war lecker! *schmatz*', 'Ihr seid die Besten!', 'Noch eins? Nein? Okay. Danke!', 'Mein Lieblingsleckerli!'];
 async function feedMochi() {
@@ -1410,7 +1374,7 @@ async function feedMochi() {
   if (isNight()) { setBubble('Pssst … Mochi schläft. Morgen gern!'); return; }
   const row = { household_id: HH.id, task_id: 'leckerli', period: 'L' + Date.now(), done_by: [ME.user_id], points: 1 };
   const temp = { ...row, id: 'tmp' + Date.now(), checked_by: ME.user_id, checked_at: new Date().toISOString() };
-  CHECKS.push(temp); ACT = 'eat'; celebrate(null); vibrate(); renderAll();
+  CHECKS.push(temp); celebrate(null); playOnce('treat'); vibrate();
   setBubble(FEED_LINES[Math.floor(Math.random() * FEED_LINES.length)], 4500);
   const { data, error } = await sb.from('hh_checks').insert(row).select().single();
   if (error) { CHECKS = CHECKS.filter(c => c !== temp); toast('Füttern hat nicht geklappt. Bist du online?'); } else CHECKS = CHECKS.map(c => c === temp ? data : c);
@@ -1584,8 +1548,7 @@ function renderView(quests) {
       <div class="stats"><div class="panel stat"><b>${ml.lvl}</b><span>Mochis Level</span></div><div class="panel stat"><b>${bestStreak()}</b><span>längste Serie</span></div><div class="panel stat"><b>${CHECKS.filter(c => !c.task_id.startsWith('bonus')).length}</b><span>Quests erledigt</span></div></div>
       <div class="sec-head" style="margin-top:12px"><h2><span class="hk">賞</span>Abzeichen</h2><div class="meta">${bs.filter(b => b.got).length} / ${bs.length}</div></div>
       <div class="badges">${bs.map(b => `<div class="panel badge${b.got ? '' : ' locked'}"><div class="k">${b.k}</div><b>${b.name}</b><span>${b.desc}</span></div>`).join('')}</div>
-      <div class="sec-head" style="margin-top:12px"><h2><span class="hk">竹</span>Für Mochis Ecke</h2></div>
-      <div class="unlocks">${UNLOCKS.map(u => `<div class="panel unlock${ml.lvl >= u.lvl ? '' : ' locked'}"><div class="lv">${u.lvl}</div><div><b>${u.name}</b><span>${ml.lvl >= u.lvl ? u.desc : 'ab Level ' + u.lvl}</span></div></div>`).join('')}</div>`;
+`;
   }
 }
 function expectedMonth() {
@@ -1634,9 +1597,8 @@ function checkMilestones() {
   if (!seen) { localStorage.setItem('hp_seen_level', ml); }
   else if (ml > seen) {
     localStorage.setItem('hp_seen_level', ml);
-    const un = UNLOCKS.filter(u => u.lvl > seen && u.lvl <= ml);
     const st = stageOf(ml), wasSt = stageOf(seen);
-    overlay(`Mochi ist jetzt Level ${ml}!`, [st !== wasSt ? `Er ist jetzt ein ${st.name}.` : 'Er ist wieder ein Stück gewachsen.', ...un.map(u => `Neu in seiner Ecke: ${u.name}.`)].join(' '), true);
+    overlay(`Mochi ist jetzt Level ${ml}!`, [st !== wasSt ? `Er ist jetzt ein ${st.name}.` : 'Er ist wieder ein Stück gewachsen.', 'Als Geschenk gibt es ein Leckerli 🍡.'].join(' '), true);
     return;
   }
   const got = badges().filter(b => b.got).map(b => b.k);
@@ -1651,7 +1613,7 @@ function checkMilestones() {
 }
 function overlay(title, html, confetti) {
   const o = document.createElement('div'); o.className = 'overlay';
-  o.innerHTML = `<div class="panel"><div style="width:120px;height:120px">${mochiSVG('happy', mochiLevel().lvl)}</div><h2 class="mincho">${title}</h2><p>${html}</p><button class="btn" style="width:100%">Juhu!</button></div>`;
+  o.innerHTML = `<div class="panel"><div style="width:120px;height:120px;margin:0 auto">${mochiPic('jump')}</div><h2 class="mincho">${title}</h2><p>${html}</p><button class="btn" style="width:100%">Juhu!</button></div>`;
   o.querySelector('button').onclick = () => o.remove();
   document.body.appendChild(o);
   if (confetti) confettiBurst();
@@ -1690,7 +1652,7 @@ function renderCheckSheet() {
     <div class="big-stamp">${big}</div>
     <div style="display:flex;flex-direction:column;gap:8px"><span style="font-size:13px;color:var(--text-dim)">Wer hat's gemacht?</span>
       <div class="whos">${opts.map(o => `<button class="who-btn${o.key === SHEET_WHO ? ' on' : ''}" style="${o.key === SHEET_WHO ? `border-color:${o.color};background:color-mix(in srgb, ${o.color} 12%, var(--surface2))` : ''}" onclick="SHEET_WHO='${o.key}';renderCheckSheet()">${o.html}${esc(o.label)}</button>`).join('')}</div></div>
-    <div class="react"><div style="width:40px;height:44px;flex-shrink:0">${mochiSVG('happy', 1)}</div><span>Mochi freut sich: <b>${NEED_LABEL[t.need].toLowerCase()}</b> steigt.</span></div>
+    <div class="react"><div style="width:44px;height:44px;flex-shrink:0">${mochiPic('wave')}</div><span>Mochi freut sich: <b>${NEED_LABEL[t.need].toLowerCase()}</b> steigt.</span></div>
     <button class="btn" onclick="doCheck()">Stempeln</button>`);
 }
 async function doCheck() {
