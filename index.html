@@ -1271,12 +1271,15 @@ function currentMood(nd) {
 }
 let ACT = 'eat', actTimer = null;
 function nextAct() {
-  const mood = currentMood(needs());
-  const pool = mood === 'happy' ? ['wave', 'wave', 'ball', 'ball', 'eat', 'sit'] : ['eat', 'eat', 'ball', 'wave', 'sit'];
-  pool.push('tea', 'sit', 'sit');
-  let a; do { a = pool[Math.floor(Math.random() * pool.length)]; } while (a === ACT && pool.length > 1);
+  // Meistens einfach sitzen und atmen, nur ab und zu eine kleine Aktion
+  let a = 'sit';
+  if (ACT === 'sit' && Math.random() < 0.25) {
+    const mood = currentMood(needs());
+    const pool = mood === 'happy' ? ['wave', 'ball', 'tea', 'eat'] : ['tea', 'eat'];
+    a = pool[Math.floor(Math.random() * pool.length)];
+  }
   ACT = a; renderAll();
-  clearTimeout(actTimer); actTimer = setTimeout(nextAct, 7000 + Math.random() * 7000);
+  clearTimeout(actTimer); actTimer = setTimeout(nextAct, a === 'sit' ? 25000 + Math.random() * 20000 : 6000 + Math.random() * 3000);
 }
 function renderMochi(nd, ml) {
   const mood = currentMood(nd);
