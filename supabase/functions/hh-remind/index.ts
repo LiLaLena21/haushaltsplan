@@ -1,4 +1,5 @@
 // Erinnerungen für den Haushaltsplan: 9 Uhr, 13:30 Uhr und 21 Uhr (Berliner Zeit).
+// Dazu 8:30: Pascal wählt Lenas Aufgaben; 9:00: wenn nichts gewählt, die ältesten automatisch.
 // Wird alle 30 Minuten von pg_cron aufgerufen (mit x-cron-secret) und sendet nur zur passenden Uhrzeit.
 // Aus der App kann man sich mit ?test=1 selbst eine Probe-Benachrichtigung schicken.
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
@@ -64,6 +65,28 @@ async function messageFor(hid: string, slot: 'morgen' | 'mittag' | 'abend') {
   }
 }
 
+// Tagesauswahl: Status berechnen, Pascal (alle außer assign_for) benachrichtigen
+async function assignRound(auto: boolean) {
+  const { data: hhs } = await db.from('households').select('id, assign_for').not('assign_for', 'is', null);
+  const out: Record<string, unknown> = {};
+  for (const h of hhs || []) {
+    const { data: r } = await db.rpc('hh_assign_today', { p_hid: h.id, p_auto: auto });
+    if (!r) continue;
+    const { data: mem } = await db.from('household_members').select('user_id, display_name').eq('household_id', h.id);
+    const name = (mem || []).find(m => m.user_id === h.assign_for)?.display_name || 'Lena';
+    const others = (mem || []).filter(m => m.user_id !== h.assign_for).map(m => m.user_id);
+    const { data: subs } = await db.from('hh_push_subs').select('*').in('user_id', others.length ? others : ['00000000-0000-0000-0000-000000000000']);
+    let msg: { title: string; body: string } | null = null;
+    if (!auto) {
+      if (r.status === 'tasks' && !(r.weekly_task && r.monthly_task)) msg = { title: `Aufgaben für ${name} 🐼`, body: `Such ${name} bis 9 Uhr eine Wochen- und eine Monatsaufgabe aus. Sonst nimmt Mochi die ältesten.` };
+      else if (r.status === 'period' && !r.notified) msg = { title: 'Heute keine Aufgaben', body: `${name} hat ihre Tage, heute keine Aufgaben für sie.` };
+      if (msg) await db.from('hh_assign').update({ notified: true }).eq('household_id', h.id).eq('day', r.day);
+    }
+    out[h.id] = { status: r.status, sent: msg ? await sendTo(subs || [], msg) : 0 };
+  }
+  return out;
+}
+
 async function sendTo(subs: any[], msg: { title: string; body: string }) {
   let sent = 0;
   for (const s of subs) {
@@ -112,6 +135,10 @@ Deno.serve(async (req: Request) => {
   const b = berlin();
   const forced = url.searchParams.get('slot');
   const at = (h: number, m: number) => b.hour === h && Math.abs(b.minute - m) < 15;
+  const res: Record<string, unknown> = {};
+  if (forced === 'wahl' || at(8, 30)) res.wahl = await assignRound(false);
+  if (forced === 'auto' || at(9, 0)) res.auto = await assignRound(true);
+  if (forced === 'wahl' || forced === 'auto') return json(req, res);
   const slot = forced === 'morgen' || forced === 'mittag' || forced === 'abend' ? forced
     : at(9, 0) ? 'morgen' : at(13, 30) ? 'mittag' : at(21, 0) ? 'abend' : null;
   if (!slot) return json(req, { skipped: `${b.hour}:${b.minute}` });

@@ -249,7 +249,7 @@
   .form-card { padding: 16px; display: flex; flex-direction: column; gap: 12px; }
   .form-card h3 { margin: 0; font-size: 18px; }
   .field { display: flex; flex-direction: column; gap: 5px; font-size: 12.5px; color: var(--text-dim); }
-  .field input { background: var(--deep); border: 2px solid var(--border); border-radius: 12px; color: var(--text); padding: 10px 12px; font-size: 16px; font-family: inherit; outline: none; }
+  .field input, .field select { background: var(--deep); border: 2px solid var(--border); border-radius: 12px; color: var(--text); padding: 10px 12px; font-size: 16px; font-family: inherit; outline: none; }
   .field input:focus { border-color: var(--accent); }
   .btn { min-height: 50px; border-radius: 16px; border: none; background: var(--accent); color: var(--on-accent); font-size: 16px; font-weight: 900; box-shadow: 0 4px 0 #2F7A5E; cursor: pointer; padding: 0 18px; }
   .btn:active { transform: translateY(3px); box-shadow: 0 1px 0 #2F7A5E; }
@@ -378,7 +378,7 @@
   .who-btn { border-radius: 10px; border: 1px solid #3A2A20; background: var(--surface2); }
   .react { background: #231A15; border: 1px solid #3A2A20; border-radius: 10px; }
   .menu-item { border-radius: 10px; border: 1px solid #3A2A20; background: var(--surface2); box-shadow: inset 0 0 0 1px rgba(201,164,92,.12); }
-  .field input { border-radius: 8px; border: 1px solid #3A2A20; }
+  .field input, .field select { border-radius: 8px; border: 1px solid #3A2A20; }
   .field input:focus { border-color: var(--gold); }
   .sheet { background: var(--surface); border: 1px solid #3A2A20; box-shadow: inset 0 0 0 5px var(--surface), inset 0 0 0 6px rgba(201,164,92,.25); }
   .toast { border-radius: 8px; border: 1px solid var(--gold); background: #1F1712; font-family: 'Shippori Mincho', serif; }
@@ -838,7 +838,7 @@ const NEED_ICON = {
 };
 const fmt = n => (Math.round(n * 10) / 10).toLocaleString('de-DE');
 
-let sb, HH = null, MEMBERS = [], ME = null, OTHER = null, TASKS = [], CHECKS = [], GOAL = null, VIEW = 'heute';
+let sb, HH = null, MEMBERS = [], ME = null, OTHER = null, TASKS = [], CHECKS = [], GOAL = null, VIEW = 'heute', ASSIGN = null;
 let lastBubble = '', bubbleTimer = null;
 
 // ── Stempel ──────────────────────────────────────────────────────────────────
@@ -885,6 +885,7 @@ async function hpStart() {
   if (h.data && h.data.created_at) HH.start = dayKey(new Date(h.data.created_at));
   TASKS = t.data || [];
   await loadChecks();
+  await loadAssign();
   await ensureGoal(g.data && g.data[0]);
   $('loading').classList.add('hidden'); $('app').classList.remove('hidden'); $('bottomnav').classList.remove('hidden');
   document.querySelector('.topnav-menu').style.display = matchMedia('(min-width: 900px)').matches ? 'flex' : 'none';
@@ -893,7 +894,7 @@ async function hpStart() {
   renderAll();
   subscribe();
   setInterval(() => { renderAll(); }, 60000);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) loadChecks().then(renderAll); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) Promise.all([loadChecks(), loadAssign()]).then(renderAll); });
   setTimeout(checkMilestones, 800);
   setTimeout(ensurePush, 1500);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) ensurePush(); });
@@ -1511,6 +1512,36 @@ function periodList(freq, title, kanji, limitOpen) {
     ${!limitOpen && done.length ? `<div class="quest-cols" style="margin-top:8px">${done.map(t => questRow({ t, c: checkFor(t), kind: freq })).join('')}</div>` : ''}`;
 }
 let JUST = null;
+// Tagesauswahl: Pascal wählt Lena eine Wochen- und eine Monatsaufgabe
+async function loadAssign() {
+  const { data, error } = await sb.rpc('hh_assign_today', { p_hid: HH.id });
+  ASSIGN = error ? null : data;
+}
+async function setAssign(field, id) {
+  if (!ASSIGN) return;
+  ASSIGN = { ...ASSIGN, [field]: id || null, auto: false, chosen_by: ME.user_id };
+  renderAll();
+  const { error } = await sb.from('hh_assign').update({ [field]: id || null, auto: false, chosen_by: ME.user_id, updated_at: new Date().toISOString() }).eq('household_id', HH.id).eq('day', ASSIGN.day);
+  if (error) toast('Speichern hat nicht geklappt. Bist du online?'); else toast('Gespeichert');
+}
+function assignPanel() {
+  if (!ASSIGN) return '';
+  const forMe = ASSIGN.for_user === ME.user_id, who = member(ASSIGN.for_user), name = who ? who.display_name : 'Lena';
+  const head = (t) => `<div class="sec-head"><h2><span class="hk">選</span>${t}</h2>${ASSIGN.auto ? '<div class="meta">automatisch gewählt</div>' : ''}</div>`;
+  const note = { office: forMe ? 'Bürotag heute. Keine Extra-Aufgaben für dich.' : `${name} ist heute im Büro. Heute keine Aufgaben für sie.`,
+    period: forMe ? 'Heute keine Extra-Aufgaben. Mach nur, was geht.' : `${name} hat ihre Tage, heute keine Aufgaben für sie.`,
+    busy: forMe ? 'Heute ist viel los. Keine Extra-Aufgaben.' : `Heute steht viel im Kalender. Keine Aufgaben für ${name}.` }[ASSIGN.status];
+  if (note) return head(forMe ? 'Heute für dich' : `Für ${name}`) + `<div class="panel all-done" style="margin-bottom:14px"><span>${note}</span></div>`;
+  const pick = [['weekly_task', 'weekly', 'Wochenaufgabe'], ['monthly_task', 'monthly', 'Monatsaufgabe']];
+  if (forMe) {
+    const rows = pick.map(([f]) => taskById(ASSIGN[f])).filter(Boolean).map(t => questRow({ t, c: checkFor(t), kind: t.freq }));
+    return head('Heute für dich') + (rows.length ? `<div class="quest-cols" style="margin-bottom:14px">${rows.join('')}</div>` : `<div class="panel all-done" style="margin-bottom:14px"><span>${OTHER ? OTHER.display_name : 'Pascal'} sucht dir bis 9 Uhr zwei Aufgaben aus.</span></div>`);
+  }
+  return head(`Aufgaben für ${name}`) + `<div class="panel form-card" style="margin-bottom:14px">${pick.map(([f, fr, lab]) => {
+    const opts = TASKS.filter(t => t.freq === fr && (!checkFor(t) || t.id === ASSIGN[f]));
+    return `<label class="field">${lab}<select onchange="setAssign('${f}', this.value)"><option value="">Noch nichts gewählt</option>${opts.map(t => `<option value="${esc(t.id)}"${t.id === ASSIGN[f] ? ' selected' : ''}>${esc(t.title)}${checkFor(t) ? ' (erledigt)' : ''}</option>`).join('')}</select></label>`;
+  }).join('')}<span style="font-size:13px;color:var(--text-dim)">Wenn bis 9 Uhr nichts gewählt ist, nimmt Mochi die ältesten.</span></div>`;
+}
 function chestState(quests) {
   const today = dayKey(), opened = CHECKS.some(c => c.task_id === 'bonus-truhe' && c.period === today);
   const done = quests.filter(q => q.c).length;
@@ -1524,7 +1555,7 @@ function renderView(quests) {
     const ch = chestState(quests);
     const bedarf = TASKS.filter(t => t.freq === 'asneeded' && !isExtra(t));
     const extras = TASKS.filter(t => isExtra(t) && !checksOf(t.id).length);
-    m.innerHTML = `
+    m.innerHTML = assignPanel() + `
       <div class="sec-head"><h2><span class="hk">今日</span>Tagesquests</h2><div class="meta">${ch.done} / ${ch.total}
         <button class="chest${ch.ready ? ' ready' : ''}${ch.opened ? ' open' : ''}" ${ch.ready ? 'onclick="openChest()" aria-label="Truhe öffnen"' : 'tabindex="-1" aria-hidden="true"'}><svg width="16" height="14" viewBox="0 0 24 20" fill="none" stroke="#D4A853" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><path d="M2 8h20v10H2zM2 8c0-4 3-6 10-6s10 2 10 6M12 8v4"></path></svg></button></div></div>
       <div class="segs" style="grid-template-columns:repeat(${Math.max(1, ch.total)},minmax(0,1fr))">${quests.map((q, i) => `<i class="${i < ch.done ? 'on' : ''}"></i>`).join('')}</div>
