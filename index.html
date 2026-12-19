@@ -1276,7 +1276,7 @@ function currentMood(nd) {
   if (low >= 75) return 'happy';
   return 'normal';
 }
-let ACT = 'eat', actTimer = null;
+let ACT = 'sit', actTimer = null;
 function nextAct() {
   // Meistens einfach sitzen und atmen, nur ab und zu eine kleine Aktion
   let a = 'sit';
@@ -1290,7 +1290,7 @@ function nextAct() {
 }
 function renderMochi(nd, ml) {
   const mood = currentMood(nd);
-  if (!actTimer) actTimer = setTimeout(nextAct, 7000 + Math.random() * 7000);
+  if (!actTimer) actTimer = setTimeout(nextAct, 25000 + Math.random() * 20000);
   const act = ACT;
   const el = $('mochi');
   const F = needFlags(nd);
